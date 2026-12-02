@@ -18,6 +18,7 @@ import (
 	"github.com/yasyf/cc-interact/channel"
 	"github.com/yasyf/cc-interact/consume"
 	"github.com/yasyf/cc-interact/daemon"
+	"github.com/yasyf/cc-interact/delivery"
 	"github.com/yasyf/cc-interact/event"
 	"github.com/yasyf/cc-interact/internal/statepath"
 	"github.com/yasyf/cc-interact/procs"
@@ -259,14 +260,9 @@ func streamToChannel(ctx context.Context, d Deps, srv *channel.Server, session, 
 		// injects a solicited frame (a delivery probe) into this stream.
 		// A failed push propagates so the cursor doesn't advance past an undelivered
 		// event; a channel otherwise runs for the whole session.
-		err := channel.StreamEvents(ctx, src, func(eventType, data string) error {
-			if d.ChannelEvent != nil && !d.ChannelEvent(eventType) {
-				return nil
-			}
-			return srv.Notify(notifyMethod, map[string]any{
-				"content": data,
-				"meta":    map[string]any{"type": eventType, "subject_id": subjectID},
-			})
+		sink := delivery.NewClaudeChannelSink(srv, notifyMethod)
+		err := delivery.StreamToSink(ctx, src, sink, delivery.StreamOptions{
+			Filter: d.ChannelEvent,
 		})
 		if !errors.Is(err, channel.ErrWindowMoved) {
 			return err

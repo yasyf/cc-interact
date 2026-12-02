@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/yasyf/cc-interact/consume"
+	"github.com/yasyf/cc-interact/delivery"
 	"github.com/yasyf/cc-interact/event"
 )
 
@@ -53,23 +54,17 @@ func WatchCmd(d Deps) *cobra.Command {
 			if err := consume.SeedCursor(d.Paths, subjectID, watchConsumer, consumer); err != nil {
 				return err
 			}
-			out := cmd.OutOrStdout()
+			sink := delivery.NewWatchStreamSink(cmd.OutOrStdout())
 			src := consume.StreamSource{
 				Port: port, SubjectID: subjectID, Consumer: consumer, ClaudePID: claudePID,
 				ExcludeOrigin: event.OriginAgent,
 				Paths:         d.Paths, WindowAlive: d.WindowAlive,
 				Refresh: refreshHandshake(connect, session, scope, claudePID, consumer),
 			}
-			return consume.ConsumeEvents(ctx, src, func(_ int64, data string) (bool, error) {
-				// A failed write must propagate so the cursor doesn't advance past
-				// an undelivered event (at-least-once).
-				if _, err := fmt.Fprintln(out, data); err != nil {
-					return false, err
-				}
-				if once {
-					return true, nil
-				}
-				return d.TerminalEvent(eventType(data)), nil
+			return delivery.StreamToSink(ctx, src, sink, delivery.StreamOptions{
+				StopAfter: func(ev delivery.Event) bool {
+					return once || (d.TerminalEvent != nil && d.TerminalEvent(ev.Type))
+				},
 			})
 		},
 	}
