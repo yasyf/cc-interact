@@ -365,12 +365,134 @@ func TestServerParkUnderLoad(t *testing.T) {
 
 func TestAToolsMetaIsListedOnlyWhenSet(t *testing.T) {
 	meta := map[string]any{"anthropic/alwaysLoad": true}
-	srv := NewServer(ServerInfo{Name: "x", Version: "1"}, []Tool{{Name: "pinned", Meta: meta}, {Name: "plain"}})
+	annotations := map[string]any{"readOnlyHint": true}
+	srv := NewServer(ServerInfo{Name: "x", Version: "1"}, []Tool{
+		{Name: "pinned", Meta: meta, Annotations: annotations},
+		{Name: "plain"},
+	})
 	listed := srv.toolSchemas()
-	if got := listed[0].(map[string]any)["_meta"]; !reflect.DeepEqual(got, meta) {
+	first := listed[0].(map[string]any)
+	if got := first["_meta"]; !reflect.DeepEqual(got, meta) {
 		t.Fatalf("pinned _meta = %v, want %v", got, meta)
 	}
-	if _, ok := listed[1].(map[string]any)["_meta"]; ok {
-		t.Fatalf("plain tool listed _meta: %v", listed[1])
+	if got := first["annotations"]; !reflect.DeepEqual(got, annotations) {
+		t.Fatalf("pinned annotations = %v, want %v", got, annotations)
 	}
+	second := listed[1].(map[string]any)
+	if _, ok := second["_meta"]; ok {
+		t.Fatalf("plain tool listed _meta: %v", second)
+	}
+	if _, ok := second["annotations"]; ok {
+		t.Fatalf("plain tool listed annotations: %v", second)
+	}
+}
+
+func TestServerOmitChannelCapabilityAndResources(t *testing.T) {
+	t.Run("default server advertises claude channel and rejects resources", func(t *testing.T) {
+		srv := NewServer(ServerInfo{Name: "cc", Version: "v1"}, nil)
+		in := strings.Join([]string{
+			`{"jsonrpc":"2.0","id":1,"method":"initialize"}`,
+			`{"jsonrpc":"2.0","id":2,"method":"resources/list"}`,
+		}, "\n")
+		var out bytes.Buffer
+		if err := srv.Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+			t.Fatalf("Serve: %v", err)
+		}
+		replies := decodeReplies(t, &out)
+		caps := replyByID(t, replies, 1)["result"].(map[string]any)["capabilities"].(map[string]any)
+		exp, ok := caps["experimental"].(map[string]any)
+		if !ok || exp["claude/channel"] == nil {
+			t.Fatalf("default capabilities = %+v, want experimental.claude/channel", caps)
+		}
+		if _, hasRes := caps["resources"]; hasRes {
+			t.Fatalf("default capabilities must omit resources: %+v", caps)
+		}
+		errObj := replyByID(t, replies, 2)["error"].(map[string]any)
+		if errObj["code"].(float64) != -32601 {
+			t.Fatalf("resources/list without resources error code = %v, want -32601", errObj["code"])
+		}
+	})
+
+	t.Run("cursor mcp-stdio server omits claude channel and serves mcp-app resources", func(t *testing.T) {
+		srv := NewServer(ServerInfo{
+			Name:                  "cc-present",
+			Version:               "v2",
+			OmitChannelCapability: true,
+			Resources: []Resource{{
+				URI:         "ui://cc-present/static",
+				Name:        "Static Board",
+				Description: "Static board view",
+				MimeType:    MCPAppMIMEType,
+				Read: func(_ context.Context, uri string) (ResourceContent, error) {
+					return ResourceContent{URI: uri, MimeType: MCPAppMIMEType, Text: "<h1>static</h1>"}, nil
+				},
+			}},
+			ResourceTemplates: []ResourceTemplate{{
+				URITemplate: "ui://cc-present/board/{id}",
+				Name:        "Board",
+				Description: "Interactive board",
+				MimeType:    MCPAppMIMEType,
+			}},
+			ReadResource: func(_ context.Context, uri string) (ResourceContent, error) {
+				if id, ok := strings.CutPrefix(uri, "ui://cc-present/board/"); ok && id != "" {
+					return ResourceContent{URI: uri, MimeType: MCPAppMIMEType, Text: "<h1>" + id + "</h1>"}, nil
+				}
+				return ResourceContent{}, ErrResourceNotFound
+			},
+		}, nil)
+
+		in := strings.Join([]string{
+			`{"jsonrpc":"2.0","id":1,"method":"initialize"}`,
+			`{"jsonrpc":"2.0","id":2,"method":"resources/list"}`,
+			`{"jsonrpc":"2.0","id":3,"method":"resources/templates/list"}`,
+			`{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"ui://cc-present/static"}}`,
+			`{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"ui://cc-present/board/sub-7"}}`,
+			`{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"ui://cc-present/unknown"}}`,
+			`{"jsonrpc":"2.0","id":7,"method":"resources/read","params":{}}`,
+		}, "\n")
+		var out bytes.Buffer
+		if err := srv.Serve(context.Background(), strings.NewReader(in), &out); err != nil {
+			t.Fatalf("Serve: %v", err)
+		}
+		replies := decodeReplies(t, &out)
+
+		caps := replyByID(t, replies, 1)["result"].(map[string]any)["capabilities"].(map[string]any)
+		if _, hasExp := caps["experimental"]; hasExp {
+			t.Fatalf("OmitChannelCapability must omit experimental: %+v", caps)
+		}
+		if _, hasRes := caps["resources"]; !hasRes {
+			t.Fatalf("capabilities must advertise resources: %+v", caps)
+		}
+
+		resList := replyByID(t, replies, 2)["result"].(map[string]any)["resources"].([]any)
+		if len(resList) != 1 || resList[0].(map[string]any)["mimeType"] != MCPAppMIMEType {
+			t.Fatalf("resources/list = %+v", resList)
+		}
+
+		tplList := replyByID(t, replies, 3)["result"].(map[string]any)["resourceTemplates"].([]any)
+		if len(tplList) != 1 || tplList[0].(map[string]any)["uriTemplate"] != "ui://cc-present/board/{id}" {
+			t.Fatalf("resources/templates/list = %+v", tplList)
+		}
+
+		staticContents := replyByID(t, replies, 4)["result"].(map[string]any)["contents"].([]any)
+		if staticContents[0].(map[string]any)["text"] != "<h1>static</h1>" {
+			t.Fatalf("static resource content = %+v", staticContents)
+		}
+
+		dynContents := replyByID(t, replies, 5)["result"].(map[string]any)["contents"].([]any)
+		firstDyn := dynContents[0].(map[string]any)
+		if firstDyn["text"] != "<h1>sub-7</h1>" || firstDyn["mimeType"] != MCPAppMIMEType {
+			t.Fatalf("dynamic resource content = %+v", firstDyn)
+		}
+
+		notFound := replyByID(t, replies, 6)["error"].(map[string]any)
+		if notFound["code"].(float64) != -32002 {
+			t.Fatalf("not found error code = %v, want -32002", notFound["code"])
+		}
+
+		badParams := replyByID(t, replies, 7)["error"].(map[string]any)
+		if badParams["code"].(float64) != -32602 {
+			t.Fatalf("missing uri error code = %v, want -32602", badParams["code"])
+		}
+	})
 }

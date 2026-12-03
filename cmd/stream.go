@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/yasyf/cc-interact/daemon"
@@ -99,13 +98,4 @@ func refreshHandshake(connect func(context.Context) (*daemon.Client, error), ses
 		}
 		return reply.HTTPPort, nil
 	}
-}
-
-// eventType extracts the `type` field from an event's JSON payload.
-func eventType(data string) string {
-	var e struct {
-		Type string `json:"type"`
-	}
-	_ = json.Unmarshal([]byte(data), &e)
-	return e.Type
 }
