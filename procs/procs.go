@@ -1,7 +1,8 @@
 // Package procs resolves a consumer's window identity. A process spawned
 // inside a Claude Code window (hook child, MCP channel server, CLI) descends
 // from that claude process; the nearest claude-matching ancestor pid is the
-// window id, and 0 marks a process running outside any window.
+// window id, and 0 marks a process outside any window, as under another
+// agent CLI that claude launched.
 package procs
 
 import (
@@ -60,7 +61,8 @@ func StartTime(pid int) (int64, error) {
 }
 
 // FindAncestor walks the parent chain starting at pid (inclusive) and returns
-// the first pid whose argv satisfies match; 0 when nothing matches.
+// the first pid whose argv satisfies match; 0 when nothing matches or another
+// agent CLI comes first.
 func FindAncestor(pid int, match func(argv []string) bool) int {
 	return int(walk(int32(pid), procLookup, match)) //nolint:gosec // G115: OS PIDs are bounded well below int32 max (Linux PID_MAX_LIMIT 2^22, macOS 99999).
 }
@@ -76,9 +78,23 @@ func walk(pid int32, lk lookup, match func(argv []string) bool) int32 {
 		if match(argv) {
 			return pid
 		}
+		if isOtherAgentCLI(argv) {
+			return 0
+		}
 		pid = ppid
 	}
 	return 0
+}
+
+func isOtherAgentCLI(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	switch filepath.Base(argv[0]) {
+	case "agent", "cursor-agent", "grok":
+		return true
+	}
+	return false
 }
 
 func procLookup(pid int32) (int32, []string, error) {

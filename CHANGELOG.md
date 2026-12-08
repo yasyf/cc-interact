@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.46.2] - 2026-12-08
+
+### Fixed
+
+- **An agent CLI a Claude session launched is its own window.** A Cursor or Grok `agent` started from a Claude session's shell loads the same Claude plugins, so its SessionStart hook ran `session-record` with the agent's own session id. `procs.ClaudePID` walked past the `agent` process to the Claude session that launched it, and the resolver rebound that session's board to the agent's session id. Anything that then looked the board up by the Claude session's id, such as cc-present's `slack-sync` for a Slack tap, found no board. The ancestor walk now stops at an `agent`, `cursor-agent` or `grok` process, so a process under one is outside any Claude window and rebinds nothing.
+
 ## [0.46.1] - 2026-12-07
 
 ### Fixed
