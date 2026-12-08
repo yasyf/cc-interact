@@ -156,6 +156,29 @@ func TestWalk(t *testing.T) {
 			start: 200,
 			want:  300,
 		},
+		{
+			name: "agent cli a claude session launched is outside its window",
+			table: map[int32]fakeProc{
+				200: {ppid: 300, argv: []string{"/opt/homebrew/bin/cc-present", "session-record"}},
+				300: {ppid: 400, argv: []string{"/bin/bash", "/Users/me/.claude/plugins/cache/cc-present/hooks/session-start.sh"}},
+				400: {ppid: 500, argv: []string{"/Users/me/.grok/runtime/abc/node/bin/node", "--use-system-ca", "--require", "/Users/me/.grok/host.js"}},
+				500: {ppid: 600, argv: []string{"agent", "--prompt-file", "/Users/me/prompt.md", "-m", "gemini-4-neon"}},
+				600: {ppid: 700, argv: []string{"/opt/homebrew/bin/zsh", "-c", "agent --prompt-file /Users/me/prompt.md"}},
+				700: {ppid: 1, argv: []string{"claude", "--allow-dangerously-skip-permissions"}},
+			},
+			start: 200,
+			want:  0,
+		},
+		{
+			name: "cursor-agent cli under claude is outside its window",
+			table: map[int32]fakeProc{
+				200: {ppid: 300, argv: []string{"/bin/sh", "-c", "cc-tool session-record"}},
+				300: {ppid: 400, argv: []string{"/Users/me/.local/bin/cursor-agent", "-p", "fix it"}},
+				400: {ppid: 1, argv: []string{"claude"}},
+			},
+			start: 200,
+			want:  0,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
