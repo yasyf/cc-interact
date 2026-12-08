@@ -74,6 +74,42 @@ func TestWalk(t *testing.T) {
 			want:  300,
 		},
 		{
+			name: "bg session on a versioned binary under a pty host",
+			table: map[int32]fakeProc{
+				200: {ppid: 300, argv: []string{"/Users/me/.local/bin/cc-slack", "mcp"}},
+				300: {ppid: 400, argv: []string{"/Users/me/.local/share/claude/versions/2.1.335", "--session-id", "56e1c71f"}},
+				400: {ppid: 1, argv: []string{"/Users/me/.local/share/claude/ClaudeCode.app/Contents/MacOS/claude", "--bg-pty-host", "/tmp/cc-daemon-501/c25ff9d8/pty/56e1c71f.sock", "--", "/Users/me/.local/share/claude/versions/2.1.335"}},
+			},
+			start: 200,
+			want:  300,
+		},
+		{
+			name: "pty host is never a window",
+			table: map[int32]fakeProc{
+				200: {ppid: 300, argv: []string{"/bin/zsh", "-c", "cc-tool watch"}},
+				300: {ppid: 1, argv: []string{"/Users/me/.local/share/claude/ClaudeCode.app/Contents/MacOS/claude", "--bg-pty-host", "/tmp/cc-daemon-501/c25ff9d8/pty/56e1c71f.sock"}},
+			},
+			start: 200,
+			want:  0,
+		},
+		{
+			name: "pty host process title is never a window",
+			table: map[int32]fakeProc{
+				200: {ppid: 300, argv: []string{"/bin/zsh", "-c", "cc-tool watch"}},
+				300: {ppid: 1, argv: []string{"claude bg-pty-host"}},
+			},
+			start: 200,
+			want:  0,
+		},
+		{
+			name: "versioned binary of another tool does not match",
+			table: map[int32]fakeProc{
+				200: {ppid: 1, argv: []string{"/Users/me/.local/share/mise/versions/1.2.3"}},
+			},
+			start: 200,
+			want:  0,
+		},
+		{
 			name: "claude hook path does not match",
 			table: map[int32]fakeProc{
 				200: {ppid: 300, argv: []string{"/bin/bash", "/Users/me/.claude/hooks/foo.sh"}},

@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.46.1] - 2026-12-07
+
+### Fixed
+
+- **A session on a versioned Claude Code binary is its own window.** Claude Code now runs a `--bg` session as `~/.local/share/claude/versions/<version>` under a pty host launched as `ClaudeCode.app/Contents/MacOS/claude --bg-pty-host`. `procs.IsClaude` matched only a base name of `claude`, so it skipped the session and named the pty host as its window, and cc-slack's tools failed with no session registry entry for the pty host's pid. `procs.IsClaude` now matches an executable under a `claude/versions` directory and never matches a pty host, by its `--bg-pty-host` argument or its `claude bg-pty-host` title.
+
 ## [0.45.1] - 2026-11-20
 
 ### Changed

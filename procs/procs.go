@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -99,13 +100,16 @@ func procLookup(pid int32) (int32, []string, error) {
 // IsClaude reports whether argv is a Claude Code process, so a caller walking
 // another process's ancestors with FindAncestor names the window ClaudePID would.
 func IsClaude(argv []string) bool {
-	if len(argv) == 0 {
+	if len(argv) == 0 || slices.Contains(argv[1:], "--bg-pty-host") {
 		return false
 	}
-	name, _, _ := strings.Cut(filepath.Base(argv[0]), " ")
+	if strings.HasSuffix(filepath.Dir(argv[0]), "/claude/versions") {
+		return true
+	}
+	name, title, _ := strings.Cut(filepath.Base(argv[0]), " ")
 	switch name {
 	case "claude":
-		return true
+		return title != "bg-pty-host"
 	case "node", "bun":
 		if len(argv) > 1 {
 			script := filepath.Base(argv[1])
