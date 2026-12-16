@@ -63,10 +63,33 @@ func ChannelCmd(d Deps) *cobra.Command {
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			if session == "" {
-				session = os.Getenv("CLAUDE_CODE_SESSION_ID")
-			}
+			session = delivery.ResolveSessionID(ctx, session)
 			scope := mustCwd(cwd)
+			started, err := procs.StartTime(os.Getpid())
+			if err != nil {
+				return err
+			}
+			piMode := delivery.CurrentHarness() == delivery.HarnessPi || strings.TrimSpace(os.Getenv(delivery.PiChannelSocketEnv)) != ""
+			if piMode && noTools {
+				piSink, err := delivery.NewPiChannelSink(delivery.PiChannelConfig{
+					Source:    cmd.Root().Name(),
+					SessionID: session,
+				})
+				if err != nil {
+					return err
+				}
+				streamCtx, cancelStream := context.WithCancel(ctx)
+				defer cancelStream()
+				go func() {
+					_, _ = io.Copy(io.Discard, cmd.InOrStdin())
+					cancelStream()
+				}()
+				err = streamToSink(streamCtx, d, piSink, session, scope, started, true, resumed)
+				if errors.Is(err, consume.ErrSuperseded) {
+					return nil
+				}
+				return err
+			}
 			tools, notifyMethod, instructions, err := d.ChannelTools(ctx, session, scope)
 			if err != nil {
 				return err
@@ -74,11 +97,19 @@ func ChannelCmd(d Deps) *cobra.Command {
 			if noTools {
 				tools = nil
 			}
-			started, err := procs.StartTime(os.Getpid())
-			if err != nil {
-				return err
-			}
 			srv := channel.NewServer(channel.ServerInfo{Name: cmd.Root().Name(), Version: d.Version, Instructions: instructions}, tools)
+			var sink delivery.DeliverySink
+			if piMode {
+				sink, err = delivery.NewPiChannelSink(delivery.PiChannelConfig{
+					Source:    cmd.Root().Name(),
+					SessionID: session,
+				})
+				if err != nil {
+					return err
+				}
+			} else {
+				sink = delivery.NewClaudeChannelSink(srv, notifyMethod)
+			}
 			streamCtx, cancelStream := context.WithCancel(ctx)
 			defer cancelStream()
 			if noTools {
@@ -86,7 +117,7 @@ func ChannelCmd(d Deps) *cobra.Command {
 			}
 			streamed := make(chan error, 1)
 			go func() {
-				streamed <- streamToChannel(streamCtx, d, srv, session, scope, notifyMethod, started, noTools, resumed)
+				streamed <- streamToSink(streamCtx, d, sink, session, scope, started, noTools, resumed)
 			}()
 			served := make(chan error, 1)
 			go func() { served <- srv.Serve(ctx, cmd.InOrStdin(), cmd.OutOrStdout()) }()
@@ -124,9 +155,7 @@ func ToolsCmd(d Deps) *cobra.Command {
 		Short:  "Run the channel's tools as an MCP server (stdio)",
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if session == "" {
-				session = os.Getenv("CLAUDE_CODE_SESSION_ID")
-			}
+			session = delivery.ResolveSessionID(cmd.Context(), session)
 			tools, _, _, err := d.ChannelTools(cmd.Context(), session, mustCwd(cwd))
 			if err != nil {
 				return err
@@ -226,7 +255,7 @@ func release(version string) (string, bool) {
 // returns consume.ErrSuperseded once a channel server that outranks this one
 // holds the window's stream. A resumed server keeps its first subject's cursor
 // where the process it re-executed left it.
-func streamToChannel(ctx context.Context, d Deps, srv *channel.Server, session, scope, notifyMethod string, started int64, toolless, resumed bool) error {
+func streamToSink(ctx context.Context, d Deps, sink delivery.DeliverySink, session, scope string, started int64, toolless, resumed bool) error {
 	claudePID := d.ClaudePID()
 	connect := reuseIdentity(d.NewClient)
 	for {
@@ -255,12 +284,6 @@ func streamToChannel(ctx context.Context, d Deps, srv *channel.Server, session, 
 			Paths: d.Paths, WindowAlive: d.WindowAlive,
 			Refresh: refreshHandshake(connect, session, scope, claudePID, daemon.ChannelConsumer),
 		}
-		// No push at attach: an unsolicited tag wakes an idle agent for nothing. The
-		// channel stays silent until the subject produces an event — or the daemon
-		// injects a solicited frame (a delivery probe) into this stream.
-		// A failed push propagates so the cursor doesn't advance past an undelivered
-		// event; a channel otherwise runs for the whole session.
-		sink := delivery.NewClaudeChannelSink(srv, notifyMethod)
 		err := delivery.StreamToSink(ctx, src, sink, delivery.StreamOptions{
 			Filter: d.ChannelEvent,
 		})

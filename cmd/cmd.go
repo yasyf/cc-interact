@@ -11,10 +11,12 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/yasyf/cc-interact/channel"
 	"github.com/yasyf/cc-interact/channelsetup"
 	"github.com/yasyf/cc-interact/daemon"
+	"github.com/yasyf/cc-interact/delivery"
 	"github.com/yasyf/daemonkit/paths"
 )
 
@@ -100,6 +102,9 @@ func readHookInput(r io.Reader) hookInput {
 func mustCwd(cwd string) string {
 	if cwd != "" {
 		return cwd
+	}
+	if s := strings.TrimSpace(os.Getenv(delivery.PiProjectDirEnv)); s != "" {
+		return s
 	}
 	d, _ := os.Getwd()
 	return d

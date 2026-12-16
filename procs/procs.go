@@ -86,13 +86,56 @@ func walk(pid int32, lk lookup, match func(argv []string) bool) int32 {
 	return 0
 }
 
+var piPID = sync.OnceValue(func() int {
+	return FindAncestor(os.Getppid(), IsPi)
+})
+
+func PiPID() int { return piPID() }
+
+func LivePi(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	p, err := process.NewProcess(int32(pid))
+	if err != nil {
+		return false
+	}
+	argv, err := p.CmdlineSlice()
+	if err != nil {
+		return false
+	}
+	return IsPi(argv)
+}
+
 func isOtherAgentCLI(argv []string) bool {
 	if len(argv) == 0 {
 		return false
 	}
+	if IsPi(argv) {
+		return true
+	}
 	switch filepath.Base(argv[0]) {
 	case "agent", "cursor-agent", "grok":
 		return true
+	}
+	return false
+}
+
+func IsPi(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	name, _, _ := strings.Cut(filepath.Base(argv[0]), " ")
+	switch name {
+	case "pi":
+		return true
+	case "node", "bun":
+		if len(argv) > 1 {
+			if filepath.Base(argv[1]) == "pi" {
+				return true
+			}
+			return strings.Contains(argv[1], "pi-coding-agent")
+		}
 	}
 	return false
 }
