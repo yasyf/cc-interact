@@ -43,7 +43,7 @@ func AgentStartCmd(d Deps) *cobra.Command {
 			}
 			defer func() { _ = client.Close() }()
 			_, _ = client.Do(ctx, daemon.Envelope{
-				Op: daemon.OpAgentStart, Session: in.SessionID, ClaudePID: d.ClaudePID(), Scope: in.Cwd, Body: body,
+				Op: daemon.OpAgentStart, Session: in.SessionID, ClaudePID: d.windowPID(), Scope: in.Cwd, Body: body,
 			})
 			return nil
 		},
@@ -66,7 +66,7 @@ func AgentInjectCmd(d Deps) *cobra.Command {
 			}
 			defer func() { _ = client.Close() }()
 			reply, err := client.Do(ctx, daemon.Envelope{
-				Op: daemon.OpAgentInject, Session: in.SessionID, ClaudePID: d.ClaudePID(), Scope: in.Cwd, Body: body,
+				Op: daemon.OpAgentInject, Session: in.SessionID, ClaudePID: d.windowPID(), Scope: in.Cwd, Body: body,
 			})
 			if err != nil || !reply.OK || len(reply.Body) == 0 {
 				return nil
@@ -105,7 +105,7 @@ func AgentStopCmd(d Deps) *cobra.Command {
 				AgentTranscriptPath: in.AgentTranscriptPath,
 			})
 			env := daemon.Envelope{
-				Op: daemon.OpAgentStop, Session: in.SessionID, ClaudePID: d.ClaudePID(), Scope: in.Cwd, Body: body,
+				Op: daemon.OpAgentStop, Session: in.SessionID, ClaudePID: d.windowPID(), Scope: in.Cwd, Body: body,
 			}
 			client, err := d.NewClient(cmd.Context())
 			if err != nil {
@@ -153,7 +153,7 @@ func AgentReportCmd(d Deps) *cobra.Command {
 			}
 			defer func() { _ = client.Close() }()
 			_, _ = client.Do(cmd.Context(), daemon.Envelope{
-				Op: daemon.OpAgentReport, Session: in.SessionID, ClaudePID: d.ClaudePID(), Scope: in.Cwd, Body: body,
+				Op: daemon.OpAgentReport, Session: in.SessionID, ClaudePID: d.windowPID(), Scope: in.Cwd, Body: body,
 			})
 			return nil
 		},

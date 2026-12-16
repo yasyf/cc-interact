@@ -36,7 +36,7 @@ func StatusCmd(d Deps) *cobra.Command {
 			}
 			defer func() { _ = client.Close() }()
 			reply, err := client.Do(ctx, daemon.Envelope{
-				Op: daemon.OpStatus, Session: session, ClaudePID: d.ClaudePID(), Scope: mustCwd(cwd),
+				Op: daemon.OpStatus, Session: session, ClaudePID: d.windowPID(), Scope: mustCwd(cwd),
 			})
 			if err != nil {
 				return err

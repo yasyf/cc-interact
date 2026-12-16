@@ -92,6 +92,17 @@ var piPID = sync.OnceValue(func() int {
 
 func PiPID() int { return piPID() }
 
+func WindowPID() int {
+	if p := PiPID(); p != 0 {
+		return p
+	}
+	return ClaudePID()
+}
+
+func LiveWindow(pid int) bool {
+	return LivePi(pid) || LiveClaude(pid)
+}
+
 func LivePi(pid int) bool {
 	if pid <= 0 {
 		return false

@@ -170,7 +170,7 @@ func ToolsCmd(d Deps) *cobra.Command {
 }
 
 func beat(ctx context.Context, d Deps, srv *channel.Server, bin string, warn io.Writer) {
-	pid := d.ClaudePID()
+	pid := d.windowPID()
 	for n := 1; ; n++ {
 		if pid != 0 {
 			if err := touch(statepath.ChannelBeat(d.Paths, pid)); err != nil {
@@ -256,7 +256,7 @@ func release(version string) (string, bool) {
 // holds the window's stream. A resumed server keeps its first subject's cursor
 // where the process it re-executed left it.
 func streamToSink(ctx context.Context, d Deps, sink delivery.DeliverySink, session, scope string, started int64, toolless, resumed bool) error {
-	claudePID := d.ClaudePID()
+	claudePID := d.windowPID()
 	connect := reuseIdentity(d.NewClient)
 	for {
 		subjectID, port := waitForSubject(ctx, connect, session, scope, claudePID, daemon.ChannelConsumer)
@@ -281,7 +281,7 @@ func streamToSink(ctx context.Context, d Deps, sink delivery.DeliverySink, sessi
 		src := consume.StreamSource{
 			Port: port, SubjectID: subjectID, Consumer: daemon.ChannelConsumer, ClaudePID: claudePID,
 			Started: started, Toolless: toolless, ExcludeOrigin: event.OriginAgent,
-			Paths: d.Paths, WindowAlive: d.WindowAlive,
+			Paths: d.Paths, WindowAlive: d.windowAliveFunc(),
 			Refresh: refreshHandshake(connect, session, scope, claudePID, daemon.ChannelConsumer),
 		}
 		err := delivery.StreamToSink(ctx, src, sink, delivery.StreamOptions{

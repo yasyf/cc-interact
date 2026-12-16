@@ -17,6 +17,7 @@ import (
 	"github.com/yasyf/cc-interact/channelsetup"
 	"github.com/yasyf/cc-interact/daemon"
 	"github.com/yasyf/cc-interact/delivery"
+	"github.com/yasyf/cc-interact/procs"
 	"github.com/yasyf/daemonkit/paths"
 )
 
@@ -108,4 +109,23 @@ func mustCwd(cwd string) string {
 	}
 	d, _ := os.Getwd()
 	return d
+}
+
+func (d Deps) windowPID() int {
+	if delivery.CurrentHarness() == delivery.HarnessPi {
+		if pid := procs.PiPID(); pid != 0 {
+			return pid
+		}
+	}
+	if d.ClaudePID != nil {
+		return d.ClaudePID()
+	}
+	return 0
+}
+
+func (d Deps) windowAliveFunc() func(int) bool {
+	if delivery.CurrentHarness() == delivery.HarnessPi {
+		return procs.LivePi
+	}
+	return d.WindowAlive
 }
