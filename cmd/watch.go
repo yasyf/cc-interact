@@ -45,7 +45,7 @@ func WatchCmd(d Deps) *cobra.Command {
 			}
 			defer func() { _ = client.Close() }()
 			scope := mustCwd(cwd)
-			claudePID := d.ClaudePID()
+			claudePID := d.windowPID()
 			consumer := fmt.Sprintf("%s-%d", watchConsumer, os.Getpid())
 			subjectID, port, err := resolveSubject(ctx, client, session, scope, claudePID, consumer)
 			if err != nil {
@@ -58,7 +58,7 @@ func WatchCmd(d Deps) *cobra.Command {
 			src := consume.StreamSource{
 				Port: port, SubjectID: subjectID, Consumer: consumer, ClaudePID: claudePID,
 				ExcludeOrigin: event.OriginAgent,
-				Paths:         d.Paths, WindowAlive: d.WindowAlive,
+				Paths:         d.Paths, WindowAlive: d.windowAliveFunc(),
 				Refresh: refreshHandshake(connect, session, scope, claudePID, consumer),
 			}
 			return delivery.StreamToSink(ctx, src, sink, delivery.StreamOptions{

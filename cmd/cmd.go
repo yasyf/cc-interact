@@ -15,6 +15,8 @@ import (
 	"github.com/yasyf/cc-interact/channel"
 	"github.com/yasyf/cc-interact/channelsetup"
 	"github.com/yasyf/cc-interact/daemon"
+	"github.com/yasyf/cc-interact/delivery"
+	"github.com/yasyf/cc-interact/procs"
 	"github.com/yasyf/daemonkit/paths"
 )
 
@@ -101,6 +103,31 @@ func mustCwd(cwd string) string {
 	if cwd != "" {
 		return cwd
 	}
+	if d := os.Getenv(delivery.PiProjectDirEnv); d != "" {
+		return d
+	}
 	d, _ := os.Getwd()
 	return d
+}
+
+func (d Deps) windowPID() int {
+	if delivery.IsPi() {
+		if pid := procs.PiPID(); pid != 0 {
+			return pid
+		}
+	}
+	if d.ClaudePID != nil {
+		return d.ClaudePID()
+	}
+	return 0
+}
+
+func (d Deps) windowAliveFunc() func(int) bool {
+	if d.WindowAlive == nil {
+		return nil
+	}
+	if delivery.IsPi() {
+		return procs.LivePi
+	}
+	return d.WindowAlive
 }

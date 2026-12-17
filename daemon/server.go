@@ -354,7 +354,7 @@ func (s *Server) activateState(startup context.Context) error {
 	s.db = st.DB()
 	s.subjects = subject.Resolver{
 		Store:      store.NewSubjectStore(s.db),
-		LiveWindow: procs.LiveClaude,
+		LiveWindow: procs.LiveWindow,
 		Policy: subject.Policy{Active: func(sub subject.Subject) bool {
 			return slices.Contains(s.activeStatuses, sub.Status)
 		}},

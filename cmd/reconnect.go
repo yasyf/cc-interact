@@ -50,7 +50,7 @@ func ChannelCheckCmd(d Deps) *cobra.Command {
 			}
 			pid := window
 			if pid == 0 {
-				pid = d.ClaudePID()
+				pid = d.windowPID()
 			}
 			if pid == 0 {
 				return nil

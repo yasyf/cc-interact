@@ -32,6 +32,10 @@ func ClaudePID() int { return claudePID() }
 // LiveClaude reports whether pid exists and its argv still matches claude,
 // defeating pid recycling across reboots.
 func LiveClaude(pid int) bool {
+	return liveProcess(pid, IsClaude)
+}
+
+func liveProcess(pid int, match func([]string) bool) bool {
 	if pid <= 0 {
 		return false
 	}
@@ -43,7 +47,28 @@ func LiveClaude(pid int) bool {
 	if err != nil {
 		return false
 	}
-	return IsClaude(argv)
+	return match(argv)
+}
+
+var piPID = sync.OnceValue(func() int {
+	return FindAncestor(os.Getppid(), IsPi)
+})
+
+func PiPID() int { return piPID() }
+
+func LivePi(pid int) bool {
+	return liveProcess(pid, IsPi)
+}
+
+func WindowPID() int {
+	if pid := PiPID(); pid != 0 {
+		return pid
+	}
+	return ClaudePID()
+}
+
+func LiveWindow(pid int) bool {
+	return LivePi(pid) || LiveClaude(pid)
 }
 
 // StartTime returns when process pid started, in milliseconds since the epoch,
@@ -90,6 +115,9 @@ func isOtherAgentCLI(argv []string) bool {
 	if len(argv) == 0 {
 		return false
 	}
+	if IsPi(argv) {
+		return true
+	}
 	switch filepath.Base(argv[0]) {
 	case "agent", "cursor-agent", "grok":
 		return true
@@ -130,6 +158,29 @@ func IsClaude(argv []string) bool {
 		if len(argv) > 1 {
 			script := filepath.Base(argv[1])
 			return script == "claude" || script == "claude.js"
+		}
+	}
+	return false
+}
+
+func IsPi(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	base := filepath.Base(argv[0])
+	if base == "pi" {
+		return true
+	}
+	switch base {
+	case "node", "bun":
+		for _, arg := range argv[1:] {
+			if strings.HasPrefix(arg, "-") {
+				continue
+			}
+			if filepath.Base(arg) == "pi" || strings.HasSuffix(arg, "/pi-coding-agent/dist/cli.js") {
+				return true
+			}
+			break
 		}
 	}
 	return false

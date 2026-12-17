@@ -53,7 +53,7 @@ func SessionRecordCmd(d Deps) *cobra.Command {
 			}
 			defer func() { _ = client.Close() }()
 			_, _ = client.Do(ctx, daemon.Envelope{
-				Op: daemon.OpSessionRecord, Session: in.SessionID, ClaudePID: d.ClaudePID(), Scope: in.Cwd,
+				Op: daemon.OpSessionRecord, Session: in.SessionID, ClaudePID: d.windowPID(), Scope: in.Cwd,
 			})
 			return nil
 		},
@@ -83,7 +83,7 @@ func ChannelAckCmd(d Deps) *cobra.Command {
 			}
 			defer func() { _ = client.Close() }()
 			reply, err := client.Do(ctx, daemon.Envelope{
-				Op: daemon.OpChannelAck, Session: session, ClaudePID: d.ClaudePID(), Scope: mustCwd(cwd),
+				Op: daemon.OpChannelAck, Session: session, ClaudePID: d.windowPID(), Scope: mustCwd(cwd),
 			})
 			if err != nil {
 				return err
@@ -112,7 +112,7 @@ func GuardEditCmd(d Deps) *cobra.Command {
 			in := readHookInput(cmd.InOrStdin())
 			body, _ := json.Marshal(guardEditBody{ToolName: in.ToolName, ToolInput: in.ToolInput})
 			env := daemon.Envelope{
-				Op: daemon.OpGuardEdit, Session: in.SessionID, ClaudePID: d.ClaudePID(), Scope: in.Cwd, Body: body,
+				Op: daemon.OpGuardEdit, Session: in.SessionID, ClaudePID: d.windowPID(), Scope: in.Cwd, Body: body,
 			}
 			client, err := d.NewClient(cmd.Context())
 			if err != nil {
