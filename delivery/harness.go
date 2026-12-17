@@ -54,7 +54,7 @@ func DetectHarness(getenv func(string) string) Harness {
 			return override
 		}
 	}
-	if getenv(PiSessionEnv) != "" || getenv(PiCodingAgentEnv) != "" || getenv(PiProjectDirEnv) != "" {
+	if getenv(PiSessionEnv) != "" || getenv(PiProjectDirEnv) != "" {
 		return HarnessPi
 	}
 	if getenv(CursorAgentSocketEnv) != "" {

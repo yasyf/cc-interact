@@ -336,6 +336,9 @@ func (s *AgentCoreSink) DeliverRaw(ctx context.Context, req MessageDeliver) (Mes
 		if !ok {
 			return MessageAck{}, fmt.Errorf("agent-core sink: session %q not found in registry", sessionID)
 		}
+		if !entry.Alive() {
+			return MessageAck{}, fmt.Errorf("agent-core sink: session %q pid %d is not live", sessionID, entry.PID)
+		}
 		socketPath = entry.DeliverSocketPath()
 		if socketPath == "" {
 			return MessageAck{}, fmt.Errorf("agent-core sink: session %q has no deliver_socket", sessionID)

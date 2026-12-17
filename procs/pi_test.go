@@ -28,23 +28,73 @@ func TestIsPi(t *testing.T) {
 }
 
 func TestWalkPiAndClaudeIsolation(t *testing.T) {
-	tree := map[int32]struct {
+	type node struct {
 		ppid int32
 		argv []string
+	}
+	tests := []struct {
+		name       string
+		tree       map[int32]node
+		start      int32
+		wantClaude int32
+		wantPi     int32
+		wantWindow Window
 	}{
-		400: {300, []string{"cc-present", "channel", "--no-tools"}},
-		300: {200, []string{"/opt/homebrew/bin/pi", "--mode", "rpc"}},
-		200: {100, []string{"/usr/local/bin/claude"}},
-		100: {1, []string{"/bin/zsh"}},
+		{
+			name: "pi under claude",
+			tree: map[int32]node{
+				400: {300, []string{"cc-present", "channel", "--no-tools"}},
+				300: {200, []string{"/opt/homebrew/bin/pi", "--mode", "rpc"}},
+				200: {100, []string{"/usr/local/bin/claude"}},
+				100: {1, []string{"/bin/zsh"}},
+			},
+			start:      400,
+			wantClaude: 0,
+			wantPi:     300,
+			wantWindow: Window{PID: 300, Harness: HarnessPi},
+		},
+		{
+			name: "claude under pi",
+			tree: map[int32]node{
+				400: {300, []string{"cc-present", "channel", "--no-tools"}},
+				300: {200, []string{"/usr/local/bin/claude"}},
+				200: {100, []string{"/opt/homebrew/bin/pi", "--mode", "rpc"}},
+				100: {1, []string{"/bin/zsh"}},
+			},
+			start:      400,
+			wantClaude: 300,
+			wantPi:     0,
+			wantWindow: Window{PID: 300, Harness: HarnessClaude},
+		},
+		{
+			name: "other agent under pi",
+			tree: map[int32]node{
+				400: {300, []string{"cc-present", "channel"}},
+				300: {200, []string{"cursor-agent", "run"}},
+				200: {100, []string{"/opt/homebrew/bin/pi"}},
+				100: {1, []string{"/bin/zsh"}},
+			},
+			start:      400,
+			wantClaude: 0,
+			wantPi:     0,
+			wantWindow: Window{},
+		},
 	}
-	lk := func(pid int32) (int32, []string, error) {
-		node := tree[pid]
-		return node.ppid, node.argv, nil
-	}
-	if got := walk(400, lk, IsPi); got != 300 {
-		t.Fatalf("walk(IsPi) = %d, want 300", got)
-	}
-	if got := walk(400, lk, IsClaude); got != 0 {
-		t.Fatalf("walk(IsClaude) under pi = %d, want 0", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lk := func(pid int32) (int32, []string, error) {
+				n := tt.tree[pid]
+				return n.ppid, n.argv, nil
+			}
+			if got := walk(tt.start, lk, IsClaude); got != tt.wantClaude {
+				t.Fatalf("walk(IsClaude) = %d, want %d", got, tt.wantClaude)
+			}
+			if got := walk(tt.start, lk, IsPi); got != tt.wantPi {
+				t.Fatalf("walk(IsPi) = %d, want %d", got, tt.wantPi)
+			}
+			if got := walkWindow(tt.start, lk); got != tt.wantWindow {
+				t.Fatalf("walkWindow = %+v, want %+v", got, tt.wantWindow)
+			}
+		})
 	}
 }

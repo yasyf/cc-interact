@@ -439,13 +439,57 @@ func TestDetectHarnessPi(t *testing.T) {
 	env := func(m map[string]string) func(string) string {
 		return func(k string) string { return m[k] }
 	}
-	if got := DetectHarness(env(map[string]string{PiSessionEnv: "pi-1"})); got != HarnessPi {
-		t.Fatalf("DetectHarness(PI_SESSION_ID) = %q, want %q", got, HarnessPi)
+	tests := []struct {
+		name string
+		env  map[string]string
+		want Harness
+	}{
+		{"pi session id", map[string]string{PiSessionEnv: "pi-1"}, HarnessPi},
+		{"pi project dir", map[string]string{PiProjectDirEnv: "/repo"}, HarnessPi},
+		{"pi coding agent dir alone", map[string]string{PiCodingAgentEnv: "/Users/dev/.pi/agent"}, HarnessUnknown},
+		{"pi coding agent dir with claude", map[string]string{PiCodingAgentEnv: "/Users/dev/.pi/agent", "CLAUDE_CODE_SESSION_ID": "cc-1"}, HarnessClaudeCode},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := DetectHarness(env(tt.env)); got != tt.want {
+				t.Fatalf("DetectHarness(%v) = %q, want %q", tt.env, got, tt.want)
+			}
+		})
 	}
 	if got := DefaultSinkName(HarnessPi); got != AgentCoreSinkName {
 		t.Fatalf("DefaultSinkName(HarnessPi) = %q, want %q", got, AgentCoreSinkName)
 	}
 	if got := resolveSessionID(context.Background(), "", env(map[string]string{PiSessionEnv: "pi-99"}), nil); got != "pi-99" {
 		t.Fatalf("resolveSessionID(PI_SESSION_ID) = %q, want pi-99", got)
+	}
+}
+
+func TestAgentCoreSinkRejectsDeadSessionEntry(t *testing.T) {
+	dir := t.TempDir()
+	sock := tempSocketPath(t, "dead.sock")
+	startMockDeliveryServer(t, sock, func(raw []byte) []byte {
+		t.Error("dead session socket must not be dialed")
+		return nil
+	})
+	writeRegistryFile(t, dir, SessionEntry{
+		V:             1,
+		ID:            "stale-pi",
+		Harness:       "pi",
+		PID:           os.Getpid(),
+		PIDStartedMs:  1,
+		Cwd:           "/repo",
+		DeliverSocket: &sock,
+		StartedAt:     time.Now().UTC().Format(time.RFC3339Nano),
+	})
+	sink, err := NewAgentCoreSink(AgentCoreConfig{
+		Source:      "cc-present",
+		SessionID:   "stale-pi",
+		SessionsDir: dir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.Deliver(context.Background(), Event{Seq: 1, SubjectID: "sub-1", Data: "{}"}); err == nil {
+		t.Fatal("expected error for stale session entry with mismatched pid_started_ms")
 	}
 }

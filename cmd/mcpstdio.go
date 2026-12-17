@@ -73,7 +73,7 @@ func MCPStdioCmd(d Deps, cfg MCPStdioConfig) *cobra.Command {
 			ctx := c.Context()
 			resolvedSession := mcpstdio.ResolveSession(ctx, session, cfg.SessionEnvVars...)
 			resolvedScope := mcpstdio.ResolveScope(cwd)
-			pid := d.windowPID()
+			pid, windowAlive := d.windowOwner()
 			caller := mcpstdio.NewDaemonCaller(mcpstdio.CallerConfig{
 				NewClient:     d.NewClient,
 				EnsureCurrent: d.EnsureCurrent,
@@ -115,7 +115,7 @@ func MCPStdioCmd(d Deps, cfg MCPStdioConfig) *cobra.Command {
 				ExcludeOrigin:     setup.ExcludeOrigin,
 				StreamFilter:      setup.StreamFilter,
 				ResumesLive:       d.ChannelResumesLive,
-				WindowAlive:       d.windowAliveFunc(),
+				WindowAlive:       windowAlive,
 			})
 			if err != nil {
 				return err
