@@ -167,7 +167,7 @@ func IsPi(argv []string) bool {
 	if len(argv) == 0 {
 		return false
 	}
-	base := filepath.Base(argv[0])
+	base, _, _ := strings.Cut(strings.TrimSpace(filepath.Base(argv[0])), " ")
 	if base == "pi" {
 		return true
 	}
@@ -177,7 +177,7 @@ func IsPi(argv []string) bool {
 			if strings.HasPrefix(arg, "-") {
 				continue
 			}
-			if filepath.Base(arg) == "pi" || strings.HasSuffix(arg, "/pi-coding-agent/dist/cli.js") {
+			if filepath.Base(arg) == "pi" || strings.Contains(arg, "pi-coding-agent") {
 				return true
 			}
 			break

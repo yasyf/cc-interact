@@ -10,6 +10,7 @@ func TestIsPi(t *testing.T) {
 	}{
 		{"empty", nil, false},
 		{"direct pi", []string{"pi"}, true},
+		{"padded process title", []string{"pi    "}, true},
 		{"homebrew pi", []string{"/opt/homebrew/bin/pi", "--mode", "rpc"}, true},
 		{"node pi-coding-agent", []string{"node", "/opt/homebrew/lib/node_modules/@mariozechner/pi-coding-agent/dist/cli.js"}, true},
 		{"node flags before pi", []string{"/usr/local/bin/node", "--no-warnings", "/usr/local/bin/pi"}, true},
