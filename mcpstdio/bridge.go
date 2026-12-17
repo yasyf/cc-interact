@@ -229,6 +229,9 @@ func resolveScope(cwd string, getenv func(string) string, getwd func() (string, 
 	if s := strings.TrimSpace(cwd); s != "" {
 		return s
 	}
+	if s := strings.TrimSpace(getenv(delivery.PiProjectDirEnv)); s != "" {
+		return s
+	}
 	if s := strings.TrimSpace(getenv("CURSOR_PROJECT_DIR")); s != "" {
 		return s
 	}

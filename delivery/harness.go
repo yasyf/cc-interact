@@ -22,8 +22,15 @@ const (
 	HarnessCursorCloud Harness = "cursor-cloud"
 	// HarnessCursorCLI is the cursor-agent CLI (default delivery: WatchStreamSink).
 	HarnessCursorCLI Harness = "cursor-cli"
+	HarnessPi        Harness = "pi"
 	// HarnessUnknown indicates no harness markers were detected.
 	HarnessUnknown Harness = "unknown"
+)
+
+const (
+	PiSessionEnv     = "PI_SESSION_ID"
+	PiCodingAgentEnv = "PI_CODING_AGENT_DIR"
+	PiProjectDirEnv  = "PI_PROJECT_DIR"
 )
 
 const sessionSocketTimeout = 2 * time.Second
@@ -33,15 +40,22 @@ func CurrentHarness() Harness {
 	return DetectHarness(os.Getenv)
 }
 
+func IsPi() bool {
+	return CurrentHarness() == HarnessPi
+}
+
 // DetectHarness classifies the active runtime from getenv. Explicit
 // CC_INTERACT_HARNESS wins; Cursor Cloud (CURSOR_AGENT_SOCKET) takes precedence
 // over Cursor CLI/IDE; Claude Code markers select HarnessClaudeCode.
 func DetectHarness(getenv func(string) string) Harness {
 	if override := Harness(strings.TrimSpace(getenv(HarnessEnv))); override != "" {
 		switch override {
-		case HarnessClaudeCode, HarnessCursorIDE, HarnessCursorCloud, HarnessCursorCLI:
+		case HarnessClaudeCode, HarnessCursorIDE, HarnessCursorCloud, HarnessCursorCLI, HarnessPi:
 			return override
 		}
+	}
+	if getenv(PiSessionEnv) != "" || getenv(PiProjectDirEnv) != "" {
+		return HarnessPi
 	}
 	if getenv(CursorAgentSocketEnv) != "" {
 		return HarnessCursorCloud
@@ -69,6 +83,8 @@ func DefaultSinkName(h Harness) string {
 		return CursorCloudSteerSinkName
 	case HarnessCursorCLI:
 		return WatchStreamSinkName
+	case HarnessPi:
+		return AgentCoreSinkName
 	default:
 		return ClaudeChannelSinkName
 	}
@@ -96,6 +112,9 @@ func resolveSessionID(
 		if s := strings.TrimSpace(getenv(name)); s != "" {
 			return s
 		}
+	}
+	if s := strings.TrimSpace(getenv(PiSessionEnv)); s != "" {
+		return s
 	}
 	if s := strings.TrimSpace(getenv("CLAUDE_CODE_SESSION_ID")); s != "" {
 		return s

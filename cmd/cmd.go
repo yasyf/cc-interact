@@ -15,6 +15,8 @@ import (
 	"github.com/yasyf/cc-interact/channel"
 	"github.com/yasyf/cc-interact/channelsetup"
 	"github.com/yasyf/cc-interact/daemon"
+	"github.com/yasyf/cc-interact/delivery"
+	"github.com/yasyf/cc-interact/procs"
 	"github.com/yasyf/daemonkit/paths"
 )
 
@@ -101,6 +103,43 @@ func mustCwd(cwd string) string {
 	if cwd != "" {
 		return cwd
 	}
+	if procs.CurrentWindow().Harness != procs.HarnessClaude {
+		if d := os.Getenv(delivery.PiProjectDirEnv); d != "" {
+			return d
+		}
+	}
 	d, _ := os.Getwd()
 	return d
+}
+
+func (d Deps) windowOwner() (int, func(int) bool) {
+	return d.resolveWindow(procs.CurrentWindow, procs.LivePi)
+}
+
+func (d Deps) resolveWindow(current func() procs.Window, livePi func(int) bool) (int, func(int) bool) {
+	var pid int
+	if d.ClaudePID != nil {
+		pid = d.ClaudePID()
+	}
+	if pid != 0 {
+		if d.WindowAlive == nil {
+			return pid, nil
+		}
+		if w := current(); w.Harness == procs.HarnessPi && w.PID == pid {
+			return pid, livePi
+		}
+		return pid, d.WindowAlive
+	}
+	if w := current(); w.Harness == procs.HarnessPi && w.PID != 0 {
+		if d.WindowAlive == nil {
+			return w.PID, nil
+		}
+		return w.PID, livePi
+	}
+	return 0, d.WindowAlive
+}
+
+func (d Deps) windowPID() int {
+	pid, _ := d.windowOwner()
+	return pid
 }
