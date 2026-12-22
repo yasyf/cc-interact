@@ -15,6 +15,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+
+	"github.com/yasyf/cc-interact/toolserver"
 )
 
 // mcpProtocolVersion is the MCP version advertised when the client omits one.
@@ -39,14 +41,7 @@ var ErrResourceNotFound = errors.New("resource not found")
 // Meta, when set, is listed as the tool's _meta on tools/list, such as
 // anthropic/alwaysLoad to keep the tool out from behind Claude Code's tool search
 // or ui.resourceUri / ui.visibility for MCP Apps.
-type Tool struct {
-	Name        string
-	Description string
-	InputSchema map[string]any
-	Annotations map[string]any
-	Meta        map[string]any
-	Handler     func(ctx context.Context, args json.RawMessage, progress func(string)) (text string, isErr bool)
-}
+type Tool = toolserver.Tool
 
 // ResourceContent is one item returned in a resources/read response.
 type ResourceContent struct {
