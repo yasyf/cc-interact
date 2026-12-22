@@ -13,6 +13,7 @@ import (
 	"github.com/yasyf/cc-interact/event"
 	"github.com/yasyf/cc-interact/store"
 	"github.com/yasyf/cc-interact/subject"
+	"github.com/yasyf/cc-interact/toolserver"
 	"github.com/yasyf/daemonkit"
 	"github.com/yasyf/daemonkit/paths"
 )
@@ -81,6 +82,33 @@ type AgentGreetingFunc func(info agent.Info) string
 // from the agents table at boot, so it must be pure; the returned types must
 // exclude the agent.* lifecycle types, or a teed directive would re-tee itself.
 type SubscribeFunc func(s subject.Subject, info agent.Info) []string
+
+// ToolServerConfig configures the daemon's Agent Core Protocol v1 tool server.
+// When non-nil on Config, the daemon serves the tools on <tools dir>/<Name>.sock,
+// where tools dir is ToolsDir, $AGENT_CORE_TOOLS_DIR, or
+// ~/.local/state/agent-core/tools (mode 0700).
+type ToolServerConfig struct {
+	// Name is the socket basename and default namespace name; defaults to Config.AppName.
+	Name string
+	// Aliases are optional namespace aliases advertised in tools.list.ok.
+	Aliases []string
+	// Description summarizes the tool daemon in tools.list.ok.
+	Description string
+	// Instructions is advertised in hello.ok and tools.list.ok.
+	Instructions string
+	// DefaultExposure sets ToolDescriptor.Exposure for tools in Tools when non-empty.
+	DefaultExposure string
+	// ToolsDir overrides $AGENT_CORE_TOOLS_DIR for socket placement.
+	ToolsDir string
+	// DefaultTimeout bounds a tools.call omitting deadline_unix_ms (default 120s).
+	DefaultTimeout time.Duration
+	// Tools returns the MCP tool specs and handlers served over the tool socket.
+	// Because channel.Tool aliases toolserver.Tool, consumers pass their existing
+	// []channel.Tool builders directly with no second tool list. Each handler
+	// receives the call's toolserver.ToolCallContext via toolserver.CallContextFrom
+	// and must resolve relative paths against context.cwd, never the daemon's cwd.
+	Tools func(s *Server) []toolserver.Tool
+}
 
 // Config builds a Server. The zero value is not runnable; AppName, Paths,
 // Daemon, RuntimeBuild, and ActiveStatuses are the load-bearing inputs.
@@ -216,4 +244,8 @@ type Config struct {
 	// own tailnet IPs) — never peer names, or a foreign page on a trusted
 	// machine could drive the daemon.
 	TrustedOrigin func(host string) bool
+
+	// ToolServer, when non-nil, serves the daemon's tools over an Agent Core
+	// Protocol v1 Unix domain socket alongside the control and HTTP/SSE planes.
+	ToolServer *ToolServerConfig
 }

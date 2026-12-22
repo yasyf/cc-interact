@@ -24,6 +24,7 @@ import (
 	"github.com/yasyf/cc-interact/sse"
 	"github.com/yasyf/cc-interact/store"
 	"github.com/yasyf/cc-interact/subject"
+	"github.com/yasyf/cc-interact/toolserver"
 	"github.com/yasyf/daemonkit"
 	"github.com/yasyf/daemonkit/paths"
 )
@@ -124,6 +125,12 @@ type Server struct {
 	// the drain begins, so Dispatch admits exactly the window the socket lane
 	// does. Requests past it hold a worker slot, which the drain waits on.
 	serving atomic.Bool
+
+	toolServerCfg *ToolServerConfig
+	toolMu        sync.Mutex
+	toolSrv       *toolserver.Server
+	toolCatalog   *toolserver.ToolCatalog
+	toolSocket    string
 }
 
 // New builds the daemon composition without acquiring generation-owned state.
@@ -143,6 +150,9 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	if err := validateBindAuth(bindHostOrDefault(cfg.BindAddr), cfg.HTTPToken, len(cfg.ExtraHTTPListeners) > 0, cfg.TrustedPeer != nil); err != nil {
+		return nil, err
+	}
+	if err := validateToolServerConfig(cfg.AppName, cfg.ToolServer); err != nil {
 		return nil, err
 	}
 	scopeResolve := cfg.ScopeResolve
@@ -185,6 +195,7 @@ func New(cfg Config) (*Server, error) {
 		publicHandler:       cfg.PublicHandler,
 		repoLocks:           make(map[string]*sync.Mutex),
 		workers:             newWorkerGroup(),
+		toolServerCfg:       cloneToolServerConfig(cfg.ToolServer),
 	}
 	var ssePresence func(ctx context.Context, subjectID string, connected bool)
 	if cfg.OnPresenceChange != nil {
@@ -264,6 +275,10 @@ func (s *Server) Serve(parent context.Context) error {
 			return nil, errors.Join(err, s.settleFailedStart())
 		}
 		s.serving.Store(true)
+		if err := s.startToolServer(); err != nil {
+			s.serving.Store(false)
+			return nil, errors.Join(err, s.settleFailedStart())
+		}
 		return product{s}, nil
 	}
 	_, err := daemonkit.Serve(parent, s.daemon, start)
@@ -292,6 +307,8 @@ func (s *Server) settleFailedStart() error {
 	s.workers.Close()
 	settleCtx, settleCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer settleCancel()
+	stopToolCancel := context.AfterFunc(settleCtx, s.cancelToolCalls)
+	defer stopToolCancel()
 	return errors.Join(s.workers.Wait(settleCtx), s.closeAfterPresence(settleCtx))
 }
 
@@ -325,6 +342,8 @@ func (p product) Drain(b daemonkit.Budget) error {
 	work, _ := b.Reserve("settle", drainSettleReserve)
 	ctx, done := work.Context(context.Background())
 	defer done()
+	stopToolCancel := context.AfterFunc(ctx, s.cancelToolCalls)
+	defer stopToolCancel()
 	if err := s.workers.Wait(ctx); err != nil {
 		return fmt.Errorf("daemon: %d workers outlived the drain; exiting without them: %w", s.workers.Active(), err)
 	}
