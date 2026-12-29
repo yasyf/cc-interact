@@ -63,71 +63,13 @@ func ChannelCmd(d Deps) *cobra.Command {
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
-			flagSession := strings.TrimSpace(session)
 			scope := mustCwd(cwd)
 			started, err := procs.StartTime(os.Getpid())
 			if err != nil {
 				return err
 			}
 			pid, alive := d.windowOwner()
-			v1Entry, hasV1, err := selectV1Session(ctx, flagSession, pid, procs.CurrentWindow())
-			if err != nil {
-				return err
-			}
-			if hasV1 {
-				session = v1Entry.ID
-				sink, err := delivery.NewAgentCoreSink(delivery.AgentCoreConfig{
-					Source:    cmd.Root().Name(),
-					SessionID: session,
-				})
-				if err != nil {
-					return err
-				}
-				if pid == 0 {
-					pid = v1Entry.PID
-					if d.WindowAlive != nil {
-						entry := v1Entry
-						alive = func(p int) bool {
-							return p == entry.PID && entry.Alive()
-						}
-					}
-				}
-				if noTools {
-					streamCtx, cancelStream := context.WithCancel(ctx)
-					defer cancelStream()
-					go func() {
-						_, _ = io.Copy(io.Discard, cmd.InOrStdin())
-						cancelStream()
-					}()
-					err := streamToSink(streamCtx, d, sink, session, scope, pid, alive, started, true, resumed)
-					if errors.Is(err, consume.ErrSuperseded) {
-						return nil
-					}
-					return err
-				}
-				tools, _, instructions, err := d.ChannelTools(ctx, session, scope)
-				if err != nil {
-					return err
-				}
-				srv := channel.NewServer(channel.ServerInfo{Name: cmd.Root().Name(), Version: d.Version, Instructions: instructions}, tools)
-				streamCtx, cancelStream := context.WithCancel(ctx)
-				defer cancelStream()
-				streamed := make(chan error, 1)
-				go func() {
-					streamed <- streamToSink(streamCtx, d, sink, session, scope, pid, alive, started, false, resumed)
-				}()
-				served := make(chan error, 1)
-				go func() { served <- srv.Serve(ctx, cmd.InOrStdin(), cmd.OutOrStdout()) }()
-				select {
-				case err := <-served:
-					cancelStream()
-					<-streamed
-					return err
-				case <-streamed:
-					return <-served
-				}
-			}
-			session = resolveFallbackSession(ctx, flagSession)
+			session = resolveFallbackSession(ctx, strings.TrimSpace(session))
 			tools, notifyMethod, instructions, err := d.ChannelTools(ctx, session, scope)
 			if err != nil {
 				return err
@@ -167,43 +109,6 @@ func ChannelCmd(d Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&resumed, resumedFlag, false, "keep the stream position of the channel server this process re-executed")
 	_ = cmd.Flags().MarkHidden(resumedFlag)
 	return cmd
-}
-
-func selectV1Session(ctx context.Context, flagSession string, windowPID int, ancestry procs.Window) (delivery.SessionEntry, bool, error) {
-	var candidates []string
-	switch {
-	case flagSession != "":
-		candidates = []string{flagSession}
-	case ancestry.Harness == procs.HarnessClaude && (windowPID == 0 || ancestry.PID == windowPID):
-		if s := strings.TrimSpace(os.Getenv("CLAUDE_CODE_SESSION_ID")); s != "" {
-			candidates = []string{s}
-		}
-	default:
-		for _, key := range []string{delivery.PiSessionEnv, "CLAUDE_CODE_SESSION_ID"} {
-			if s := strings.TrimSpace(os.Getenv(key)); s != "" && !slices.Contains(candidates, s) {
-				candidates = append(candidates, s)
-			}
-		}
-		if len(candidates) == 0 {
-			if s := delivery.ResolveSessionID(ctx, ""); s != "" {
-				candidates = []string{s}
-			}
-		}
-	}
-	for _, sid := range candidates {
-		entry, ok, err := delivery.LookupSession("", sid)
-		if err != nil {
-			return delivery.SessionEntry{}, false, err
-		}
-		if !ok || entry.DeliverSocketPath() == "" || !entry.Alive() {
-			continue
-		}
-		if windowPID != 0 && entry.PID != windowPID {
-			continue
-		}
-		return entry, true, nil
-	}
-	return delivery.SessionEntry{}, false, nil
 }
 
 func resolveFallbackSession(ctx context.Context, flagSession string) string {

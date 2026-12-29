@@ -94,6 +94,30 @@ func TestDetectHarnessAndDefaultSink(t *testing.T) {
 			wantH:    HarnessClaudeCode,
 			wantSink: ClaudeChannelSinkName,
 		},
+		{
+			name:     "pi session id selects HarnessPi",
+			env:      map[string]string{PiSessionEnv: "pi-1"},
+			wantH:    HarnessPi,
+			wantSink: ClaudeChannelSinkName,
+		},
+		{
+			name:     "pi project dir selects HarnessPi",
+			env:      map[string]string{PiProjectDirEnv: "/repo"},
+			wantH:    HarnessPi,
+			wantSink: ClaudeChannelSinkName,
+		},
+		{
+			name:     "pi coding agent dir alone stays unknown",
+			env:      map[string]string{PiCodingAgentEnv: "/Users/dev/.pi/agent"},
+			wantH:    HarnessUnknown,
+			wantSink: ClaudeChannelSinkName,
+		},
+		{
+			name:     "pi coding agent dir with claude selects claude-code",
+			env:      map[string]string{PiCodingAgentEnv: "/Users/dev/.pi/agent", "CLAUDE_CODE_SESSION_ID": "cc-1"},
+			wantH:    HarnessClaudeCode,
+			wantSink: ClaudeChannelSinkName,
+		},
 	}
 
 	for _, tc := range cases {
@@ -134,6 +158,12 @@ func TestResolveSessionIDPriority(t *testing.T) {
 			want:     "env-sess",
 		},
 		{
+			name:     "pi session beats claude and socket",
+			env:      map[string]string{PiSessionEnv: "pi-99", "CLAUDE_CODE_SESSION_ID": "cc-sess", CursorAgentSocketEnv: "/sock"},
+			socketID: "bc-99",
+			want:     "pi-99",
+		},
+		{
 			name:     "claude session beats socket",
 			env:      map[string]string{"CLAUDE_CODE_SESSION_ID": "cc-sess", CursorAgentSocketEnv: "/sock"},
 			socketID: "bc-99",
@@ -169,7 +199,7 @@ func TestResolveSessionIDPriority(t *testing.T) {
 				t.Fatalf("resolveSessionID = %q, want %q", got, tc.want)
 			}
 			wantSocketCalls := 0
-			if tc.flag == "" && tc.env["CC_PRESENT_SESSION_ID"] == "" && tc.env["CLAUDE_CODE_SESSION_ID"] == "" && tc.env[CursorAgentSocketEnv] != "" {
+			if tc.flag == "" && tc.env["CC_PRESENT_SESSION_ID"] == "" && tc.env[PiSessionEnv] == "" && tc.env["CLAUDE_CODE_SESSION_ID"] == "" && tc.env[CursorAgentSocketEnv] != "" {
 				wantSocketCalls = 1
 			}
 			if socketCalls != wantSocketCalls {
