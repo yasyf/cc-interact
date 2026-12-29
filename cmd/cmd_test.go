@@ -13,11 +13,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/yasyf/cc-interact/daemon"
+	"github.com/yasyf/cc-interact/delivery"
 	"github.com/yasyf/cc-interact/internal/testhome"
+	"github.com/yasyf/cc-interact/procs"
 	"github.com/yasyf/daemonkit"
 	"github.com/yasyf/daemonkit/paths"
 )
@@ -530,4 +533,47 @@ func mustPort(t *testing.T, srv *httptest.Server) int {
 		t.Fatal(err)
 	}
 	return port
+}
+
+func TestResolveWindowChoosesLivenessFromProcessOwner(t *testing.T) {
+	t.Setenv(delivery.PiCodingAgentEnv, "/Users/dev/.pi/agent")
+	t.Setenv(delivery.PiSessionEnv, "pi-inherited")
+
+	var claudeCalled, piCalled atomic.Int32
+	claudeAlive := func(pid int) bool {
+		claudeCalled.Add(1)
+		return pid == 4242
+	}
+	piAlive := func(pid int) bool {
+		piCalled.Add(1)
+		return pid == 7777
+	}
+
+	dClaude := Deps{
+		ClaudePID:   func() int { return 4242 },
+		WindowAlive: claudeAlive,
+	}
+	pid, alive := dClaude.resolveWindow(func() procs.Window {
+		return procs.Window{PID: 4242, Harness: procs.HarnessClaude}
+	}, piAlive)
+	if pid != 4242 {
+		t.Fatalf("claude owner pid = %d, want 4242", pid)
+	}
+	if alive == nil || !alive(pid) || claudeCalled.Load() != 1 || piCalled.Load() != 0 {
+		t.Fatalf("claude owner invoked wrong liveness predicate: claude=%d pi=%d", claudeCalled.Load(), piCalled.Load())
+	}
+
+	dPi := Deps{
+		ClaudePID:   func() int { return 0 },
+		WindowAlive: claudeAlive,
+	}
+	pid, alive = dPi.resolveWindow(func() procs.Window {
+		return procs.Window{PID: 7777, Harness: procs.HarnessPi}
+	}, piAlive)
+	if pid != 7777 {
+		t.Fatalf("pi owner pid = %d, want 7777", pid)
+	}
+	if alive == nil || !alive(pid) || piCalled.Load() != 1 || claudeCalled.Load() != 1 {
+		t.Fatalf("pi owner invoked wrong liveness predicate: claude=%d pi=%d", claudeCalled.Load(), piCalled.Load())
+	}
 }

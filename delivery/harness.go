@@ -83,8 +83,6 @@ func DefaultSinkName(h Harness) string {
 		return CursorCloudSteerSinkName
 	case HarnessCursorCLI:
 		return WatchStreamSinkName
-	case HarnessPi:
-		return AgentCoreSinkName
 	default:
 		return ClaudeChannelSinkName
 	}
